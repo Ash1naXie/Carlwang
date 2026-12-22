@@ -1,10 +1,13 @@
 """
 Twitter API 客户端
-用于从TweetScout API获取Twitter数据
+用于从TwexAPI获取Twitter List数据
 """
+import os
+import shlex
 import requests
 import time
 import logging
+from pathlib import Path
 from typing import Dict, Any, List, Optional, Generator
 from datetime import datetime, timedelta
 from dateutil import parser as date_parser
@@ -18,8 +21,8 @@ class TwitterAPIClient:
     def __init__(self):
         """初始化API客户端"""
         self.api_config = config.get_api_config()
-        self.base_url = self.api_config.get('base_url', '')
-        self.headers = self.api_config.get('headers', {})
+        self.base_url = 'https://api.twexapi.io'
+        self.headers = {'Accept': 'application/json', 'Content-Type': 'application/json'}
         self.default_params = self.api_config.get('default_params', {})
         self.pagination_config = self.api_config.get('pagination', {})
         self.timeout = self.api_config.get('timeout', 30)
@@ -35,6 +38,7 @@ class TwitterAPIClient:
         self.request_count = 0
         self.error_count = 0
         self.last_request_time = 0
+        self.last_request_success = False
     
     def _make_request(self, url: str, params: Dict[str, Any] = None) -> Optional[Dict[str, Any]]:
         """
@@ -49,9 +53,18 @@ class TwitterAPIClient:
         """
         if params is None:
             params = {}
+        self.last_request_success = False
         
-        # 合并默认参数
-        final_params = {**self.default_params, **params}
+        api_key = self._get_api_key()
+        if not api_key:
+            self.logger.error('缺少 TWEXAPI_KEY 环境变量')
+            self.error_count += 1
+            return None
+
+        # TwexAPI 只接受 list_id 和 next_cursor，不能传旧 API 的 count/list_ids。
+        body = {'list_id': str(params['list_id'])}
+        if params.get('next_cursor'):
+            body['next_cursor'] = params['next_cursor']
         
         for attempt in range(self.retry_attempts):
             try:
@@ -63,11 +76,12 @@ class TwitterAPIClient:
                         time.sleep(1 - time_diff)
                 
                 self.logger.info(f"发起API请求 (尝试 {attempt + 1}/{self.retry_attempts}): {url}")
-                self.logger.debug(f"请求参数: {final_params}")
+                self.logger.debug('请求 List %s', body['list_id'])
                 
-                response = self.session.get(
+                response = self.session.post(
                     url,
-                    params=final_params,
+                    json=body,
+                    headers={'Authorization': f'Bearer {api_key}'},
                     timeout=self.timeout
                 )
                 
@@ -77,6 +91,11 @@ class TwitterAPIClient:
                 # 检查响应状态
                 if response.status_code == 200:
                     data = response.json()
+                    if not isinstance(data, dict) or data.get('code') not in (0, 200):
+                        self.logger.error('TwexAPI 响应格式或业务状态异常')
+                        self.error_count += 1
+                        return None
+                    self.last_request_success = True
                     self.logger.info(f"API请求成功: {url}")
                     return data
                 
@@ -94,7 +113,7 @@ class TwitterAPIClient:
                 
                 else:
                     # 其他错误
-                    self.logger.error(f"API请求失败: {response.status_code} - {response.text}")
+                    self.logger.error(f"API请求失败: HTTP {response.status_code}")
                     self.error_count += 1
                     return None
                 
@@ -124,6 +143,23 @@ class TwitterAPIClient:
                 return None
         
         return None
+
+    @staticmethod
+    def _get_api_key() -> Optional[str]:
+        key = os.environ.get('TWEXAPI_KEY')
+        if key:
+            return key
+        env_file = Path(__file__).resolve().parents[2] / '.env'
+        if not env_file.exists():
+            return None
+        for line in env_file.read_text(encoding='utf-8').splitlines():
+            if line.startswith('TWEXAPI_KEY='):
+                try:
+                    values = shlex.split(line.partition('=')[2], comments=True)
+                    return values[0] if values else None
+                except ValueError:
+                    return None
+        return None
     
     def fetch_tweets(self, list_id: str = None, **kwargs) -> tuple[List[Dict[str, Any]], Optional[str]]:
         """
@@ -136,48 +172,75 @@ class TwitterAPIClient:
         Returns:
             (推文数据列表, next_cursor)
         """
-        endpoint = self.api_config.get('endpoints', {}).get('list_tweets', '/list-tweets')
+        endpoint = '/twitter/list/tweets/page'
         # 确保URL正确构建
         base_url = self.base_url.rstrip('/')
         endpoint = endpoint.lstrip('/')
         url = f"{base_url}/{endpoint}"
         
-        params = {}
-        if list_id:
-            params['list_id'] = list_id
-        
-        # 添加其他参数
-        params.update(kwargs)
+        list_id = list_id or self.default_params.get('list_id')
+        if not list_id:
+            list_ids = self.default_params.get('list_ids') or []
+            list_id = list_ids[0] if list_ids else None
+        if not list_id:
+            self.logger.error('缺少 Twitter List ID')
+            return [], None
+
+        params = {'list_id': list_id}
+        if kwargs.get('cursor'):
+            params['next_cursor'] = kwargs['cursor']
         
         response_data = self._make_request(url, params)
         
         if response_data:
-            # TweetScout API返回格式为: {"tweets": [...], "next_cursor": "..."}
             if isinstance(response_data, dict):
-                # 提取 next_cursor（用于分页）
-                next_cursor = response_data.get('next_cursor') or response_data.get('cursor')
-                
-                # 首先尝试 "tweets" 字段
-                tweets = response_data.get('tweets', [])
-                if isinstance(tweets, list):
-                    self.logger.info(f"成功获取 {len(tweets)} 条推文" + (f", next_cursor={next_cursor[:20]}..." if next_cursor else ", 无更多数据"))
-                    return tweets, next_cursor
-                
-                # 然后尝试 "data" 字段（备用）
                 tweets = response_data.get('data', [])
-                if isinstance(tweets, list):
-                    self.logger.info(f"成功获取 {len(tweets)} 条推文" + (f", next_cursor={next_cursor[:20]}..." if next_cursor else ", 无更多数据"))
-                    return tweets, next_cursor
-                
-                # 如果都没有，记录可用字段
-                self.logger.warning(f"响应格式不包含 'tweets' 或 'data' 字段，可用字段: {list(response_data.keys())}")
-                return [], None
-            elif isinstance(response_data, list):
-                # 直接是推文数组（没有cursor信息）
-                self.logger.info(f"成功获取 {len(response_data)} 条推文")
-                return response_data, None
+                if not isinstance(tweets, list):
+                    self.logger.error('TwexAPI data 不是推文数组')
+                    return [], None
+                next_cursor = response_data.get('next_cursor') if response_data.get('has_next_page') else None
+                normalized = [self._normalize_tweet(tweet) for tweet in tweets if isinstance(tweet, dict)]
+                normalized = [tweet for tweet in normalized if tweet]
+                self.logger.info('成功获取 %s 条推文', len(normalized))
+                return normalized, next_cursor
         
         return [], None
+
+    @staticmethod
+    def _normalize_user(user: Dict[str, Any]) -> Dict[str, Any]:
+        if not isinstance(user, dict):
+            return {}
+        normalized = dict(user)
+        normalized['id_str'] = str(user.get('id_str') or user.get('id') or '')
+        normalized['avatar'] = user.get('profile_image_url')
+        normalized['friends_count'] = user.get('following_count') or 0
+        return normalized
+
+    @classmethod
+    def _normalize_tweet(cls, tweet: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        tweet_id = tweet.get('tweet_id') or tweet.get('id') or tweet.get('id_str')
+        if not tweet_id:
+            return None
+        normalized = dict(tweet)
+        normalized['id_str'] = str(tweet_id)
+        normalized['full_text'] = tweet.get('full_text') or tweet.get('text') or ''
+        normalized['conversation_id_str'] = tweet.get('conversation_id')
+        normalized['in_reply_to_status_id_str'] = tweet.get('in_reply_to')
+        normalized['user'] = cls._normalize_user(tweet.get('user'))
+        try:
+            normalized['view_count'] = int(tweet.get('view_count') or 0)
+        except (TypeError, ValueError):
+            normalized['view_count'] = 0
+        for source, target in (('quote', 'quoted_status'), ('retweeted_tweet', 'retweeted_status')):
+            nested = tweet.get(source)
+            if isinstance(nested, dict) and nested:
+                normalized[target] = cls._normalize_tweet(nested)
+        media = tweet.get('media') or []
+        normalized['entities'] = [
+            {'type': item.get('type'), 'link': item.get('media_url') or item.get('expanded_url')}
+            for item in media if isinstance(item, dict)
+        ]
+        return normalized
     
     def fetch_tweets_with_pagination(self, list_id: str = None, 
                                    max_pages: int = None, 
@@ -207,8 +270,8 @@ class TwitterAPIClient:
         # 记录实际使用的最大页数
         self.logger.info(f"最大页数限制: {max_pages}页（配置值: {config_max_pages}页）")
             
-        if page_size is None:
-            page_size = self.pagination_config.get('page_size', 100)
+        # TwexAPI List 分页接口固定每页最多 20 条；调用方的 page_size 不影响请求。
+        page_size = 20
         
         # 计算时间截止点（过去8小时）
         time_cutoff = datetime.now() - timedelta(hours=hours_limit)
@@ -556,4 +619,4 @@ class TwitterAPIClient:
 
 
 # 全局API客户端实例
-twitter_api = TwitterAPIClient() 
+twitter_api = TwitterAPIClient()

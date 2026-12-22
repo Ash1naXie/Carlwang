@@ -1,10 +1,10 @@
 # Twitter数据爬虫
 
-一个通用化的Twitter数据爬虫项目，用于从TweetScout API获取推文数据并存储到Doris数据库中。
+一个通用化的Twitter数据爬虫项目，用于从 TwexAPI 获取 List 推文数据并存储到 Doris 数据库中。
 
 ## 功能特性
 
-- **API数据获取**: 支持从TweetScout API获取推文数据，包含分页处理和重试机制
+- **API数据获取**: 支持从 TwexAPI 获取 List 推文数据，包含分页处理和重试机制
 - **用户数据提取**: 自动从推文数据中提取用户信息并存储到用户表
 - **话题分析**: 集成ChatGPT API，自动从推文中提取话题、分析情感和生成总结
 - **衍生指标计算**: 实现热度、传播速度等衍生指标的自动计算
@@ -64,7 +64,7 @@ python setup_config.py
 ```
 
 按照提示输入您的：
-- TweetScout API Key
+- TwexAPI Key
 - OpenAI API Key (sk-...)
 - 数据库连接信息
 
@@ -74,13 +74,13 @@ python setup_config.py
 cp config/config.json.template config/config.json
 
 # 编辑配置文件，替换占位符为实际值
-# YOUR_TWEETSCOUT_API_KEY → 您的TweetScout API密钥
+# 将 TwexAPI 密钥写入被 Git 忽略的 .env：TWEXAPI_KEY=<密钥>
 # YOUR_OPENAI_API_KEY → 您的OpenAI API密钥
 # YOUR_DATABASE_* → 您的数据库连接信息
 ```
 
 配置项说明：
-- **API配置**: TweetScout API的URL、密钥和参数
+- **API配置**: TwexAPI List ID 和分页参数；密钥由 TWEXAPI_KEY 环境变量提供
 - **ChatGPT配置**: OpenAI API密钥和模型设置
 - **数据库配置**: MySQL/Doris数据库连接信息
 - **调度配置**: 定时任务间隔和并发数
@@ -217,20 +217,19 @@ python main.py --config /path/to/custom/config.json --mode once
 ```json
 {
   "api": {
-    "base_url": "https://api.tweetscout.io/v2",
+    "base_url": "https://api.twexapi.io",
     "endpoints": {
-      "list_tweets": "/list-tweets"
+      "list_tweets": "/twitter/list/tweets/page"
     },
     "headers": {
-      "Accept": "application/json",
-      "ApiKey": "your-api-key"
+      "Accept": "application/json"
     },
     "default_params": {
       "list_id": "1896516371435122886"
     },
     "pagination": {
-      "page_size": 100,
-      "max_pages": 10
+      "page_size": 20,
+      "max_pages": 100
     },
     "timeout": 30,
     "retry_attempts": 3,
@@ -238,6 +237,8 @@ python main.py --config /path/to/custom/config.json --mode once
   }
 }
 ```
+
+`start_service.sh` 会读取项目根目录的 `.env`。TwexAPI 的 List 分页接口固定每页最多 20 条，`--page-size` 参数不会改变接口返回数量。
 
 ### 数据库配置
 

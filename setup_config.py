@@ -7,6 +7,8 @@
 import json
 import os
 import shutil
+import shlex
+from getpass import getpass
 from pathlib import Path
 
 def setup_config():
@@ -36,11 +38,9 @@ def setup_config():
     
     print("\n📝 请输入以下配置信息：")
     
-    # TweetScout API配置
-    print("\n1️⃣ TweetScout API配置:")
-    api_key = input("请输入TweetScout API Key: ").strip()
-    if api_key:
-        config['api']['headers']['ApiKey'] = api_key
+    # TwexAPI 密钥单独写入被 Git 忽略的 .env，供 start_service.sh 读取。
+    print("\n1️⃣ TwexAPI 配置:")
+    api_key = getpass("请输入 TwexAPI Key（留空则保持现有设置）: ").strip()
     
     # OpenAI API配置
     print("\n2️⃣ OpenAI API配置:")
@@ -70,12 +70,21 @@ def setup_config():
     try:
         with open(config_file, 'w', encoding='utf-8') as f:
             json.dump(config, f, indent=2, ensure_ascii=False)
+        if api_key:
+            env_file = Path('.env')
+            lines = env_file.read_text(encoding='utf-8').splitlines() if env_file.exists() else []
+            lines = [line for line in lines if not line.startswith('TWEXAPI_KEY=')]
+            lines.append(f'TWEXAPI_KEY={shlex.quote(api_key)}')
+            env_file.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+            env_file.chmod(0o600)
         
         print("\n✅ 配置文件创建成功: config/config.json")
+        if api_key:
+            print("✅ TwexAPI 密钥已保存到 .env")
         print("\n🔧 下一步:")
         print("1. 检查配置文件内容是否正确")
         print("2. 运行测试: python main.py --mode test")
-        print("3. 开始使用: python main.py --mode once")
+        print("3. 开始使用: ./start_service.sh once")
         
         return True
         

@@ -1,20 +1,19 @@
 {
   "api": {
-    "base_url": "https://api.tweetscout.io/v2",
+    "base_url": "https://api.twexapi.io",
     "endpoints": {
-      "list_tweets": "/list-tweets"
+      "list_tweets": "/twitter/list/tweets/page"
     },
     "headers": {
-      "Accept": "application/json",
-      "ApiKey": "YOUR_TWEETSCOUT_API_KEY"
+      "Accept": "application/json"
     },
     "default_params": {
       "list_id": "1896516371435122886",
       "list_ids": ["1896516371435122886", "NEW_LIST_ID"]
     },
     "pagination": {
-      "page_size": 100,
-      "max_pages": 10
+      "page_size": 20,
+      "max_pages": 100
     },
     "timeout": 30,
     "retry_attempts": 3,

@@ -44,20 +44,13 @@ pip install -r requirements.txt
 
 ## 3. 配置API密钥
 
-编辑 `config/config.json` 文件，更新您的API密钥：
+将 TwexAPI 密钥保存到项目根目录被 Git 忽略的 `.env` 文件（`start_service.sh` 会读取）：
 
-```json
-{
-  "api": {
-    "headers": {
-      "ApiKey": "your-actual-api-key-here"
-    },
-    "default_params": {
-      "list_id": "your-twitter-list-id"
-    }
-  }
-}
+```sh
+TWEXAPI_KEY='your-actual-api-key-here'
 ```
+
+在 `config/config.json` 的 `api.default_params.list_ids` 中配置要抓取的 List ID。
 
 ## 4. 配置数据库
 
@@ -136,4 +129,4 @@ A: 程序使用UPSERT操作，相同ID的推文会自动更新而不会重复插
 2. 设置生产环境的进程管理（如systemd）
 3. 配置监控和告警
 4. 定期备份数据库
-5. 根据API限制调整抓取频率 
+5. 根据API限制调整抓取频率
