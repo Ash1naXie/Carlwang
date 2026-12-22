@@ -101,14 +101,18 @@ class TwitterAPIClient:
                 
                 elif response.status_code == 429:
                     # 速率限制
-                    self.logger.warning(f"API速率限制 (429)，等待 {self.retry_delay} 秒后重试")
-                    time.sleep(self.retry_delay * (attempt + 1))
+                    if attempt < self.retry_attempts - 1:
+                        delay = self.retry_delay * (attempt + 1)
+                        self.logger.warning(f"API速率限制 (429)，等待 {delay} 秒后重试")
+                        time.sleep(delay)
                     continue
                 
                 elif response.status_code in [500, 502, 503, 504]:
                     # 服务器错误，可重试
-                    self.logger.warning(f"服务器错误 ({response.status_code})，等待 {self.retry_delay} 秒后重试")
-                    time.sleep(self.retry_delay * (attempt + 1))
+                    if attempt < self.retry_attempts - 1:
+                        delay = self.retry_delay * (attempt + 1)
+                        self.logger.warning(f"服务器错误 ({response.status_code})，等待 {delay} 秒后重试")
+                        time.sleep(delay)
                     continue
                 
                 else:
@@ -142,6 +146,7 @@ class TwitterAPIClient:
                 self.error_count += 1
                 return None
         
+        self.error_count += 1
         return None
 
     @staticmethod
@@ -270,8 +275,7 @@ class TwitterAPIClient:
         # 记录实际使用的最大页数
         self.logger.info(f"最大页数限制: {max_pages}页（配置值: {config_max_pages}页）")
             
-        # TwexAPI List 分页接口固定每页最多 20 条；调用方的 page_size 不影响请求。
-        page_size = 20
+        # TwexAPI List 接口不接受 count；每页实际数量由服务端决定。
         
         # 计算时间截止点（过去8小时）
         time_cutoff = datetime.now() - timedelta(hours=hours_limit)
@@ -438,23 +442,9 @@ class TwitterAPIClient:
             time.sleep(1)
         
         if page > max_pages:
-            # 计算理论最大数据量
-            theoretical_max = max_pages * page_size
-            actual_retrieved = total_tweets
-            
-            # 如果获取的数据量接近理论最大值，可能存在漏数据风险
-            if actual_retrieved >= theoretical_max * 0.9:  # 达到理论值的90%
-                self.logger.warning(
-                    f"⚠️ 达到最大页数限制（{max_pages}页），可能还有更多数据未拉取！\n"
-                    f"   已获取: {actual_retrieved} 条推文\n"
-                    f"   理论最大值: {theoretical_max} 条（{max_pages}页 × {page_size}条/页）\n"
-                    f"   建议: 增加 max_pages 配置或减少 hours_limit 时间窗口"
-                )
-            else:
-                self.logger.warning(
-                    f"达到最大页数限制（{max_pages}页），已获取 {actual_retrieved} 条推文\n"
-                    f"（理论最大值: {theoretical_max} 条）"
-                )
+            self.logger.warning(
+                f"达到最大页数限制（{max_pages}页），已获取 {total_tweets} 条推文，可能还有更多数据未拉取"
+            )
         
         self.logger.info(f"分页获取完成，总共获取 {total_tweets} 条有效推文（过滤 {filtered_tweets} 条），共 {page-1} 页")
     

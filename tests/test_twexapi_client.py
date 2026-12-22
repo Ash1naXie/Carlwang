@@ -91,6 +91,16 @@ class TwexAPIClientTest(unittest.TestCase):
              patch.object(Path, 'read_text', return_value="TWEXAPI_KEY='local-test-key'\n"):
             self.assertEqual(self.client._get_api_key(), 'local-test-key')
 
+    def test_rate_limit_exhaustion_counts_as_error(self):
+        self.client.retry_attempts = 1
+        self.client.session.post = Mock(return_value=Mock(status_code=429))
+        with patch.dict(os.environ, {'TWEXAPI_KEY': 'test-key'}), \
+             patch('src.api.twitter_api.time.sleep') as sleep:
+            self.assertEqual(self.client.fetch_tweets('list-1'), ([], None))
+        self.assertEqual(self.client.error_count, 1)
+        self.assertFalse(self.client.last_request_success)
+        sleep.assert_not_called()
+
     def test_quote_and_retweet_fields(self):
         raw = {'tweet_id': '123', 'text': 'quote', 'view_count': 'unavailable',
                'is_quote_status': True,

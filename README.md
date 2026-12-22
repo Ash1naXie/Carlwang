@@ -228,7 +228,7 @@ python main.py --config /path/to/custom/config.json --mode once
       "list_id": "1896516371435122886"
     },
     "pagination": {
-      "page_size": 20,
+      "page_size": 100,
       "max_pages": 100
     },
     "timeout": 30,
@@ -238,7 +238,7 @@ python main.py --config /path/to/custom/config.json --mode once
 }
 ```
 
-`start_service.sh` 会读取项目根目录的 `.env`。TwexAPI 的 List 分页接口固定每页最多 20 条，`--page-size` 参数不会改变接口返回数量。
+`start_service.sh` 会读取项目根目录的 `.env`。TwexAPI 的 List 分页接口不接受 `count` 参数，每页实际数量由服务端决定；`--page-size` 不会改变接口返回数量。
 
 ### 数据库配置
 

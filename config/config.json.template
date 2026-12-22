@@ -12,7 +12,7 @@
       "list_ids": ["1896516371435122886", "NEW_LIST_ID"]
     },
     "pagination": {
-      "page_size": 20,
+      "page_size": 100,
       "max_pages": 100
     },
     "timeout": 30,

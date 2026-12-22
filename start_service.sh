@@ -20,7 +20,7 @@ LOG_FILE="$SCRIPT_DIR/service.log"
 # 默认配置
 DEFAULT_INTERVAL=60
 DEFAULT_MAX_PAGES=100
-DEFAULT_PAGE_SIZE=20
+DEFAULT_PAGE_SIZE=100
 DEFAULT_HOURS_LIMIT=3  # 智能时间检测：默认拉取过去3小时数据
 
 # 颜色输出
@@ -104,7 +104,7 @@ start_service() {
     fi
     
     print_info "启动推文数据爬取服务..."
-    print_info "配置: 间隔=${interval}分钟, 页数=${max_pages}（最多100页）, TwexAPI每页最多20条"
+    print_info "配置: 间隔=${interval}分钟, 页数=${max_pages}（最多100页）, 每页数量由 TwexAPI 决定"
     print_info "智能时间检测: 拉取过去${hours_limit}小时数据，支持UTC时间转换，自动优化停止时机"
     
     # 创建日志目录
@@ -246,7 +246,7 @@ run_once() {
     local hours_limit=${3:-$DEFAULT_HOURS_LIMIT}
     
     print_info "开始执行单次推文数据爬取..."
-    print_info "配置: 页数=${max_pages}（最多100页）, TwexAPI每页最多20条"
+    print_info "配置: 页数=${max_pages}（最多100页）, 每页数量由 TwexAPI 决定"
     print_info "智能时间检测: 拉取过去${hours_limit}小时数据，支持UTC时间转换，自动优化停止时机"
     
     # 创建日志目录
@@ -303,11 +303,11 @@ show_help() {
     echo "  $0 [命令] [参数]"
     echo ""
     echo "命令:"
-    echo "  start [间隔] [页数] [每页条数] [小时限制]  启动服务 (默认: 60分钟, 100页, 20条, 3小时；每页条数由 TwexAPI 固定)"
+    echo "  start [间隔] [页数] [每页条数] [小时限制]  启动服务 (默认: 60分钟, 100页, 3小时；每页条数参数对 TwexAPI 无效)"
     echo "  stop                                   停止服务"
     echo "  restart [间隔] [页数] [每页条数] [小时限制] 重启服务"
     echo "  status                                 查看服务状态"
-    echo "  once [页数] [每页条数] [小时限制]         执行单次爬取 (默认: 100页, 20条, 3小时)"
+    echo "  once [页数] [每页条数] [小时限制]         执行单次爬取 (默认: 100页, 3小时)"
     echo "  logs [行数]                            查看日志 (默认50行)"
     echo "  monitor                                查看监控状态和日志"
     echo "  help                                   显示帮助"
