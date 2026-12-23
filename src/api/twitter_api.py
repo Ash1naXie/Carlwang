@@ -7,6 +7,7 @@ import shlex
 import requests
 import time
 import logging
+import threading
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Generator
 from datetime import datetime, timedelta
@@ -28,6 +29,10 @@ class TwitterAPIClient:
         self.timeout = self.api_config.get('timeout', 30)
         self.retry_attempts = self.api_config.get('retry_attempts', 3)
         self.retry_delay = self.api_config.get('retry_delay', 5)
+        # 同一客户端会被多个 List 的线程共用，按 API key 统一控制请求节奏。
+        self.min_request_interval = max(0, float(self.api_config.get('min_request_interval_seconds', 5)))
+        self._request_lock = threading.Lock()
+        self._next_request_at = 0.0
         
         self.session = requests.Session()
         self.session.headers.update(self.headers)
@@ -68,25 +73,28 @@ class TwitterAPIClient:
         
         for attempt in range(self.retry_attempts):
             try:
-                # 请求限制：避免请求过于频繁
-                current_time = time.time()
-                if self.last_request_time > 0:
-                    time_diff = current_time - self.last_request_time
-                    if time_diff < 1:  # 最小间隔1秒
-                        time.sleep(1 - time_diff)
-                
-                self.logger.info(f"发起API请求 (尝试 {attempt + 1}/{self.retry_attempts}): {url}")
-                self.logger.debug('请求 List %s', body['list_id'])
-                
-                response = self.session.post(
-                    url,
-                    json=body,
-                    headers={'Authorization': f'Bearer {api_key}'},
-                    timeout=self.timeout
-                )
-                
-                self.last_request_time = time.time()
-                self.request_count += 1
+                with self._request_lock:
+                    wait = self._next_request_at - time.monotonic()
+                    if wait > 0:
+                        time.sleep(wait)
+
+                    self.logger.info(f"发起API请求 (尝试 {attempt + 1}/{self.retry_attempts}): {url}")
+                    self.logger.debug('请求 List %s', body['list_id'])
+                    try:
+                        response = self.session.post(
+                            url,
+                            json=body,
+                            headers={'Authorization': f'Bearer {api_key}'},
+                            timeout=self.timeout
+                        )
+                    finally:
+                        self.last_request_time = time.time()
+                        self.request_count += 1
+                        self._next_request_at = time.monotonic() + self.min_request_interval
+
+                    if response.status_code == 429:
+                        delay = self._retry_after_seconds(response, attempt)
+                        self._next_request_at = max(self._next_request_at, time.monotonic() + delay)
                 
                 # 检查响应状态
                 if response.status_code == 200:
@@ -100,11 +108,8 @@ class TwitterAPIClient:
                     return data
                 
                 elif response.status_code == 429:
-                    # 速率限制
                     if attempt < self.retry_attempts - 1:
-                        delay = self.retry_delay * (attempt + 1)
-                        self.logger.warning(f"API速率限制 (429)，等待 {delay} 秒后重试")
-                        time.sleep(delay)
+                        self.logger.warning('API 速率限制 (429)，同一游标将在 %.1f 秒后重试', delay)
                     continue
                 
                 elif response.status_code in [500, 502, 503, 504]:
@@ -148,6 +153,20 @@ class TwitterAPIClient:
         
         self.error_count += 1
         return None
+
+    def _retry_after_seconds(self, response, attempt: int) -> float:
+        """优先遵守服务端给出的等待时间，否则按 5/15/45 秒退避。"""
+        value = response.headers.get('Retry-After') if response.headers else None
+        if value is None:
+            try:
+                payload = response.json()
+                value = payload.get('retry_after') if isinstance(payload, dict) else None
+            except (ValueError, requests.exceptions.RequestException):
+                pass
+        try:
+            return max(0.0, float(value))
+        except (TypeError, ValueError):
+            return min(300.0, float(self.retry_delay) * (3 ** attempt))
 
     @staticmethod
     def _get_api_key() -> Optional[str]:
@@ -438,8 +457,7 @@ class TwitterAPIClient:
             cursor = next_cursor
             page += 1
             
-            # 页面间延迟
-            time.sleep(1)
+            # 请求间隔由共享节流器控制，多个 List 也使用同一节奏。
         
         if page > max_pages:
             self.logger.warning(

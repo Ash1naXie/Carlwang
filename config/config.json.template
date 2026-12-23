@@ -17,7 +17,8 @@
     },
     "timeout": 30,
     "retry_attempts": 3,
-    "retry_delay": 5
+    "retry_delay": 5,
+    "min_request_interval_seconds": 5
   },
   "chatgpt": {
     "api_key": "YOUR_OPENAI_API_KEY",

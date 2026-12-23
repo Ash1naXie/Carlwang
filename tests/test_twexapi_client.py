@@ -101,6 +101,45 @@ class TwexAPIClientTest(unittest.TestCase):
         self.assertFalse(self.client.last_request_success)
         sleep.assert_not_called()
 
+    def test_retry_after_retries_the_same_cursor(self):
+        limited = Mock(status_code=429, headers={'Retry-After': '12'})
+        success = Mock(status_code=200, headers={})
+        success.json.return_value = {'code': 200, 'data': [], 'has_next_page': False}
+        self.client.session.post = Mock(side_effect=[limited, success])
+        clock = [100.0]
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        with patch.dict(os.environ, {'TWEXAPI_KEY': 'test-key'}), \
+             patch('src.api.twitter_api.time.monotonic', side_effect=lambda: clock[0]), \
+             patch('src.api.twitter_api.time.sleep', side_effect=sleep) as mocked_sleep:
+            self.assertEqual(self.client.fetch_tweets('list-1', cursor='cursor-2'), ([], None))
+
+        self.assertEqual(self.client.session.post.call_count, 2)
+        self.assertEqual(self.client.session.post.call_args_list[0].kwargs['json'],
+                         self.client.session.post.call_args_list[1].kwargs['json'])
+        mocked_sleep.assert_called_once_with(12.0)
+        self.assertTrue(self.client.last_request_success)
+
+    def test_different_lists_share_request_interval(self):
+        response = Mock(status_code=200, headers={})
+        response.json.return_value = {'code': 200, 'data': [], 'has_next_page': False}
+        self.client.session.post = Mock(return_value=response)
+        clock = [100.0]
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        with patch.dict(os.environ, {'TWEXAPI_KEY': 'test-key'}), \
+             patch('src.api.twitter_api.time.monotonic', side_effect=lambda: clock[0]), \
+             patch('src.api.twitter_api.time.sleep', side_effect=sleep) as mocked_sleep:
+            self.client.fetch_tweets('list-1')
+            self.client.fetch_tweets('list-2')
+
+        mocked_sleep.assert_called_once_with(5.0)
+        self.assertEqual(self.client.session.post.call_count, 2)
+
     def test_quote_and_retweet_fields(self):
         raw = {'tweet_id': '123', 'text': 'quote', 'view_count': 'unavailable',
                'is_quote_status': True,
