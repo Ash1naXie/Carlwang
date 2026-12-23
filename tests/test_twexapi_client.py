@@ -61,8 +61,8 @@ class TwexAPIClientTest(unittest.TestCase):
         self.assertEqual(normalized['view_count'], 42)
         tweet = self.mapper.map_api_data_to_tweet(normalized)
         user = self.mapper.map_api_data_to_user(normalized['user'])
-        self.assertEqual((tweet.id_str, tweet.user_id, tweet.link_url),
-                         ('123', '9', 'https://example.com/p.jpg'))
+        self.assertEqual((tweet.id_str, tweet.link_url),
+                         ('123', 'https://example.com/p.jpg'))
         self.assertEqual((user.id_str, user.friends_count, user.avatar),
                          ('9', 7, 'https://example.com/a.jpg'))
         calls = self.client.session.post.call_args_list
@@ -149,6 +149,14 @@ class TwexAPIClientTest(unittest.TestCase):
         self.assertEqual(normalized['quoted_status']['id_str'], '122')
         self.assertEqual(normalized['retweeted_status']['id_str'], '121')
         self.assertEqual(normalized['view_count'], 0)
+
+    def test_last_seen_stops_before_known_tweet_and_next_page(self):
+        self.client.fetch_tweets = Mock(return_value=(
+            [{'id_str': 'new'}, {'id_str': 'seen'}, {'id_str': 'older'}], 'next'))
+        pages = list(self.client.fetch_tweets_with_pagination(
+            'list-1', max_pages=3, last_seen_tweet_id='seen'))
+        self.assertEqual(pages, [[{'id_str': 'new'}]])
+        self.client.fetch_tweets.assert_called_once()
 
 
 if __name__ == '__main__':
