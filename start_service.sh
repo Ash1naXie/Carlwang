@@ -21,7 +21,7 @@ LOG_FILE="$SCRIPT_DIR/service.log"
 DEFAULT_INTERVAL=60
 DEFAULT_MAX_PAGES=100
 DEFAULT_PAGE_SIZE=100
-DEFAULT_HOURS_LIMIT=3  # 智能时间检测：默认拉取过去3小时数据
+DEFAULT_HOURS_LIMIT=1.5  # 每60分钟运行，保留30分钟重叠窗口
 
 # 颜色输出
 RED='\033[0;31m'
@@ -303,11 +303,11 @@ show_help() {
     echo "  $0 [命令] [参数]"
     echo ""
     echo "命令:"
-    echo "  start [间隔] [页数] [每页条数] [小时限制]  启动服务 (默认: 60分钟, 100页, 3小时；每页条数参数对 TwexAPI 无效)"
+    echo "  start [间隔] [页数] [每页条数] [小时限制]  启动服务 (默认: 60分钟, 100页, 1.5小时；每页条数参数对 TwexAPI 无效)"
     echo "  stop                                   停止服务"
     echo "  restart [间隔] [页数] [每页条数] [小时限制] 重启服务"
     echo "  status                                 查看服务状态"
-    echo "  once [页数] [每页条数] [小时限制]         执行单次爬取 (默认: 100页, 3小时)"
+    echo "  once [页数] [每页条数] [小时限制]         执行单次爬取 (默认: 100页, 1.5小时)"
     echo "  logs [行数]                            查看日志 (默认50行)"
     echo "  monitor                                查看监控状态和日志"
     echo "  help                                   显示帮助"

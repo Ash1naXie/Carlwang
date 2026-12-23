@@ -80,7 +80,7 @@ restart_service() {
     
     # 重新启动服务（使用默认配置）
     log_message "重新启动服务..."
-    ./start_service.sh start 5 > /dev/null 2>&1
+    ./start_service.sh start > /dev/null 2>&1
     
     sleep 3
     
