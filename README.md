@@ -240,6 +240,7 @@ python main.py --config /path/to/custom/config.json --mode once
 ```
 
 `start_service.sh` 会读取项目根目录的 `.env`。TwexAPI 的 List 分页接口不接受 `count` 参数，每页实际数量由服务端决定；`--page-size` 不会改变接口返回数量。
+生产密钥轮换步骤见 [TwexAPI 密钥轮换手册](docs/twexapi-key-rotation.md)。
 多个 List 共用同一个客户端节流器，默认至少间隔 5 秒发起一次请求；429 会优先遵守 `Retry-After`，并使用同一游标重试。付费套餐可按实际限额调整 `min_request_interval_seconds`。
 
 ### 数据库配置
